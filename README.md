@@ -8,7 +8,7 @@
 ## 产品一句话
 
 窑车编组装窑 → 烧成窑次起停与测温曲线采集 → **曲线封存** → 出窑检选分级 → 釉料批次追溯 → 成品货位入仓。  
-关键不变量：曲线封存后禁改测温点；出窑检选必须对齐已封存窑次；外置测温仪/窑内湿度为空桩，未接通不得用缓存顶替。
+关键不变量：曲线封存后禁改测温点；出窑检选必须对齐已封存窑次；外置测温仪/窑内湿度为空桩，未接通不得用缓存顶替；**釉料换批后旧批号禁续装正式装窑行（kilnfire-12）**。
 
 ## 技术栈
 
@@ -32,3 +32,13 @@ docker compose up -d --build
 ## 种子
 
 `fixtures/seed.json` 冷启动导入；含窑炉、窑车、釉料、未封/已封窑次样例。
+
+## kilnfire-12 釉料换批后旧批禁续装
+
+- 现行釉批：`glaze_batches.is_current` 全册唯一，换批经 `POST /api/glazes/{id}/activate`，
+  单调发 `activated_seq`，旧批同步摘冠（审计动作 `glaze.swap`）。
+- 正式装窑 `POST /api/loading` 必带 `glaze_batch_id`；服务端在单写锁
+  `glaze-swap-loading` 内同事务对读现行批，旧批号整笔 409 拒绝，
+  `loading_lines` 正式区零增量，拒绝留痕 `loading.reject_stale_glaze`。
+- 装窑行回挂 `glaze_swap_seq`，与换批审计序号联查；走甲路径，不设影子旧批簿。
+- 并发对撞脚本：`python scripts/race_kf_f12_swap.py`（输出落 `scripts/race_kf_f12_swap_output.txt`）。
